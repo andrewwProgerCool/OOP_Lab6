@@ -22,6 +22,7 @@ find "$PLUGINS_DIR" -mindepth 1 -maxdepth 1 -type d | sort | while IFS= read -r 
         continue
     fi
 
+    rm -rf "$classes_dir"
     mkdir -p "$classes_dir"
     find "$src_dir" -name '*.java' -print | sort > "$sources_file"
 

@@ -14,6 +14,8 @@ import java.util.ServiceLoader;
 import java.util.stream.Stream;
 
 import app.catalog.MediaCatalog;
+import app.plugin.adapter.PluginAdapterFactory;
+import app.plugin.legacy.LegacyMediaPlugin;
 
 /**
  * Loads plugin JAR files from a folder and registers their descriptors.
@@ -32,7 +34,7 @@ public final class PluginLoader {
         Objects.requireNonNull(builder, "builder must not be null.");
 
         if (Files.notExists(pluginsDirectory)) {
-            return new PluginLoadResult(List.of(), List.of());
+            return new PluginLoadResult(List.of(), List.of(), List.of());
         }
 
         List<Path> jarFiles;
@@ -41,20 +43,22 @@ public final class PluginLoader {
         } catch (IOException exception) {
             return new PluginLoadResult(
                     List.of(),
+                    List.of(),
                     List.of("Cannot scan plugin directory '" + pluginsDirectory.toAbsolutePath() + "': "
                             + exception.getMessage())
             );
         }
 
         if (jarFiles.isEmpty()) {
-            return new PluginLoadResult(List.of(), List.of());
+            return new PluginLoadResult(List.of(), List.of(), List.of());
         }
 
         URLClassLoader classLoader = new URLClassLoader(toUrls(jarFiles), PluginLoader.class.getClassLoader());
+        List<MediaPlugin> plugins = new ArrayList<>();
         List<String> loadedPlugins = new ArrayList<>();
         List<String> errors = new ArrayList<>();
-        loadProviders(classLoader, builder, loadedPlugins, errors);
-        return new PluginLoadResult(loadedPlugins, errors);
+        loadProviders(classLoader, builder, plugins, loadedPlugins, errors);
+        return new PluginLoadResult(plugins, loadedPlugins, errors);
     }
 
     /**
@@ -113,6 +117,34 @@ public final class PluginLoader {
     private static void loadProviders(
             URLClassLoader classLoader,
             MediaCatalog.Builder builder,
+            List<MediaPlugin> plugins,
+            List<String> loadedPlugins,
+            List<String> errors
+    ) {
+        PluginAdapterFactory adapterFactory = new PluginAdapterFactory();
+        boolean hasProviders = false;
+        hasProviders |= loadModernProviders(classLoader, builder, plugins, loadedPlugins, errors);
+        hasProviders |= loadLegacyProviders(classLoader, builder, plugins, loadedPlugins, errors, adapterFactory);
+
+        if (!hasProviders && errors.isEmpty()) {
+            errors.add("No valid plugin providers were found in the plugin directory.");
+        }
+    }
+
+    /**
+     * Loads plugins that already implement the current {@link MediaPlugin} contract.
+     *
+     * @param classLoader plugin class loader
+     * @param builder base catalog builder
+     * @param plugins loaded plugin list
+     * @param loadedPlugins loaded plugin names
+     * @param errors collected error messages
+     * @return true when at least one provider entry was discovered
+     */
+    private static boolean loadModernProviders(
+            URLClassLoader classLoader,
+            MediaCatalog.Builder builder,
+            List<MediaPlugin> plugins,
             List<String> loadedPlugins,
             List<String> errors
     ) {
@@ -120,26 +152,78 @@ public final class PluginLoader {
         try {
             providers = ServiceLoader.load(MediaPlugin.class, classLoader).stream().toList();
         } catch (ServiceConfigurationError error) {
-            errors.add("Cannot inspect plugin providers: " + error.getMessage());
-            return;
-        }
-
-        if (providers.isEmpty()) {
-            errors.add("No valid MediaPlugin providers were found in the plugin directory.");
-            return;
+            errors.add("Cannot inspect MediaPlugin providers: " + error.getMessage());
+            return false;
         }
 
         for (ServiceLoader.Provider<MediaPlugin> provider : providers) {
             try {
-                MediaPlugin plugin = provider.get();
-                MediaCatalog.Builder pluginBuilder = MediaCatalog.builder();
-                plugin.register(pluginBuilder);
-                builder.addDescriptors(pluginBuilder.build().descriptors());
-                loadedPlugins.add(plugin.pluginName() + " [" + plugin.pluginId() + "]");
+                registerPlugin(provider.get(), builder, plugins, loadedPlugins);
             } catch (ServiceConfigurationError | RuntimeException exception) {
                 errors.add("Failed to load plugin '" + safeProviderName(provider) + "': " + exception.getMessage());
             }
         }
+        return !providers.isEmpty();
+    }
+
+    /**
+     * Loads legacy plugin providers and adapts them to the current plugin API.
+     *
+     * @param classLoader plugin class loader
+     * @param builder base catalog builder
+     * @param plugins loaded plugin list
+     * @param loadedPlugins loaded plugin names
+     * @param errors collected error messages
+     * @param adapterFactory adapter factory for legacy plugins
+     * @return true when at least one provider entry was discovered
+     */
+    private static boolean loadLegacyProviders(
+            URLClassLoader classLoader,
+            MediaCatalog.Builder builder,
+            List<MediaPlugin> plugins,
+            List<String> loadedPlugins,
+            List<String> errors,
+            PluginAdapterFactory adapterFactory
+    ) {
+        List<ServiceLoader.Provider<LegacyMediaPlugin>> providers;
+        try {
+            providers = ServiceLoader.load(LegacyMediaPlugin.class, classLoader).stream().toList();
+        } catch (ServiceConfigurationError error) {
+            errors.add("Cannot inspect legacy plugin providers: " + error.getMessage());
+            return false;
+        }
+
+        for (ServiceLoader.Provider<LegacyMediaPlugin> provider : providers) {
+            try {
+                MediaPlugin adaptedPlugin = adapterFactory.adaptLegacy(provider.get());
+                registerPlugin(adaptedPlugin, builder, plugins, loadedPlugins);
+            } catch (ServiceConfigurationError | RuntimeException exception) {
+                errors.add("Failed to adapt legacy plugin '" + safeProviderName(provider) + "': "
+                        + exception.getMessage());
+            }
+        }
+        return !providers.isEmpty();
+    }
+
+    /**
+     * Registers one plugin and appends the summary entry.
+     *
+     * @param plugin plugin instance
+     * @param builder base catalog builder
+     * @param plugins loaded plugin list
+     * @param loadedPlugins loaded plugin names
+     */
+    private static void registerPlugin(
+            MediaPlugin plugin,
+            MediaCatalog.Builder builder,
+            List<MediaPlugin> plugins,
+            List<String> loadedPlugins
+    ) {
+        MediaCatalog.Builder pluginBuilder = MediaCatalog.builder();
+        plugin.register(pluginBuilder);
+        builder.addDescriptors(pluginBuilder.build().descriptors());
+        plugins.add(plugin);
+        loadedPlugins.add(plugin.pluginName() + " [" + plugin.pluginId() + "]");
     }
 
     /**
@@ -148,7 +232,7 @@ public final class PluginLoader {
      * @param provider service provider descriptor
      * @return provider class name or a generic placeholder
      */
-    private static String safeProviderName(ServiceLoader.Provider<MediaPlugin> provider) {
+    private static <T> String safeProviderName(ServiceLoader.Provider<T> provider) {
         try {
             return provider.type().getName();
         } catch (ServiceConfigurationError error) {

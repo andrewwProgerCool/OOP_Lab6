@@ -52,8 +52,8 @@ public final class Main {
 
         MediaCatalog catalog = catalogBuilder.build();
         MediaLibrary library = new MediaLibrary();
-        LibraryBsonSerializer serializer = new LibraryBsonSerializer(catalog);
-        MediaLibraryFrame frame = new MediaLibraryFrame(catalog, library, serializer);
+        LibraryBsonSerializer serializer = new LibraryBsonSerializer(catalog, pluginLoadResult.plugins());
+        MediaLibraryFrame frame = new MediaLibraryFrame(catalog, library, serializer, pluginLoadResult.plugins());
         frame.setVisible(true);
         showPluginLoadSummary(frame, pluginLoadResult);
     }

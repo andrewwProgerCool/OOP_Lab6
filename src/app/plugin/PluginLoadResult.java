@@ -8,18 +8,30 @@ import java.util.StringJoiner;
  * Stores the outcome of one plugin loading session.
  */
 public final class PluginLoadResult {
+    private final List<MediaPlugin> plugins;
     private final List<String> loadedPlugins;
     private final List<String> errors;
 
     /**
      * Creates an immutable plugin loading report.
      *
+     * @param plugins successfully loaded plugin instances
      * @param loadedPlugins successfully loaded plugin names
      * @param errors plugin loading errors
      */
-    public PluginLoadResult(List<String> loadedPlugins, List<String> errors) {
+    public PluginLoadResult(List<MediaPlugin> plugins, List<String> loadedPlugins, List<String> errors) {
+        this.plugins = List.copyOf(Objects.requireNonNull(plugins));
         this.loadedPlugins = List.copyOf(Objects.requireNonNull(loadedPlugins));
         this.errors = List.copyOf(Objects.requireNonNull(errors));
+    }
+
+    /**
+     * Returns loaded plugin instances.
+     *
+     * @return loaded plugin instances
+     */
+    public List<MediaPlugin> plugins() {
+        return plugins;
     }
 
     /**

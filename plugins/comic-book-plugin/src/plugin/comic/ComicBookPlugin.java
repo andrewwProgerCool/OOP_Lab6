@@ -7,6 +7,7 @@ import app.catalog.MediaCatalog;
 import app.catalog.PropertyDefinition;
 import app.catalog.ValueCodecs;
 import app.plugin.MediaPlugin;
+import app.serialization.bson.BsonDocument;
 
 /**
  * Registers the comic-book extension in the base application.
@@ -58,5 +59,37 @@ public final class ComicBookPlugin implements MediaPlugin {
                         )
                 )
         );
+    }
+
+    /**
+     * Adds a plugin marker before saving the BSON structure.
+     *
+     * @param rootDocument mutable root BSON document
+     */
+    @Override
+    public void beforeSave(BsonDocument rootDocument) {
+        rootDocument.putBoolean("comicPluginMarker", true);
+    }
+
+    /**
+     * Verifies the plugin marker after loading the BSON structure.
+     *
+     * @param rootDocument mutable root BSON document
+     */
+    @Override
+    public void afterLoad(BsonDocument rootDocument) {
+        if (!rootDocument.getBoolean("comicPluginMarker")) {
+            throw new IllegalStateException("Comic Book Plugin marker is invalid.");
+        }
+    }
+
+    /**
+     * Returns the execution order in the processing pipeline.
+     *
+     * @return plugin processing order
+     */
+    @Override
+    public int processingOrder() {
+        return 300;
     }
 }

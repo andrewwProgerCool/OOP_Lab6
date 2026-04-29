@@ -12,5 +12,12 @@ sh plugins/build-plugins.sh
 Each plugin is stored in its own subdirectory and follows this structure:
 
 - `src/` - plugin source code
-- `resources/META-INF/services/app.plugin.MediaPlugin` - ServiceLoader registration
+- `resources/META-INF/services/...` - ServiceLoader registration (`app.plugin.MediaPlugin` or legacy contract)
 - `build/` - generated classes and JAR file
+
+Current plugin modules:
+
+- `comic-book-plugin`
+- `item-count-plugin`
+- `checksum-plugin`
+- `friend-legacy-plugin` (teammate variant-3 encryption plugin loaded through adapter)

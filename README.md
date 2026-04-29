@@ -2,7 +2,9 @@
 
 This project now covers:
 - assignment 3, "Object Serialization";
-- assignment 4, "Plugins - Hierarchy" on the 8-point level.
+- assignment 4, "Plugins - Hierarchy";
+- assignment 5, "Plugins - Functionality", variant 5 (checksum storage);
+- assignment 6, "Patterns" (adapter + additional patterns).
 
 Variant calculation:
 - Student number in group: `9`
@@ -19,10 +21,12 @@ Class hierarchy:
 - `DigitalItem extends MediaItem`
 - `Book extends PrintedItem`
 - `Magazine extends PrintedItem`
+- `ResearchPaper extends PrintedItem`
 - `EBook extends DigitalItem`
 - `AudioBook extends DigitalItem`
+- `VideoCourse extends DigitalItem`
 
-The hierarchy contains 7 classes.
+The base hierarchy contains 9 classes.
 
 ## Functional Requirements
 
@@ -46,16 +50,35 @@ The base program is extensible through:
 
 The Swing UI, editor, table model, and BSON serializer are descriptor-driven. When a plugin registers a new descriptor, the new class automatically becomes available in the add dialog, edit dialog, table details, and serialization layer.
 
-## Plugin Module
+## Plugin Modules
 
-The project contains a separate plugin module in `plugins/comic-book-plugin`.
+The project contains the following plugin modules:
+- `comic-book-plugin` - adds `ComicBook` to the hierarchy and writes a marker field.
+- `item-count-plugin` - stores `itemCount` before save and validates it after load.
+- `checksum-plugin` - stores `checksumAlgorithm` and `checksum` and validates integrity after load.
+- `friend-legacy-plugin` - teammate legacy plugin (variant 3) that encrypts/decrypts item string fields, connected through Adapter.
 
-The plugin contributes:
-- `ComicBook extends PrintedItem`;
-- additional properties: `series`, `illustrator`, `collectorEdition`;
-- dynamic registration through `ComicBookPlugin`.
+The checksum plugin supports three algorithms from the plugin settings menu:
+- `SHA-256` (default)
+- `SHA-512`
+- `MD5`
 
-The plugin is not compiled together with the base application source tree. It is built into a separate JAR and loaded dynamically from the plugin folder at startup.
+## Assignment 6: Patterns
+
+Implemented patterns:
+
+1. Adapter:
+   - `app.plugin.adapter.LegacyMediaPluginAdapter`
+   - adapts teammate plugins implementing `app.plugin.legacy.LegacyMediaPlugin` to the main `MediaPlugin` contract.
+   - `PluginLoader` now loads both provider types from JAR files and registers adapted legacy plugins.
+
+2. Strategy:
+   - `plugin.checksum.ChecksumStrategy` with concrete `MessageDigestChecksumStrategy`.
+   - `ChecksumPlugin` chooses a strategy by selected algorithm (`SHA-256`, `SHA-512`, `MD5`) from settings.
+
+3. Factory (additional):
+   - `app.plugin.adapter.PluginAdapterFactory` creates adapters for legacy plugins.
+   - `plugin.checksum.ChecksumStrategyFactory` resolves checksum strategies by name.
 
 ## Project Structure
 
@@ -93,7 +116,7 @@ java -cp out app.Main
 
 1. `Main` uses the constant plugin directory path `Path.of("plugins")`.
 2. `PluginLoader` scans this folder recursively and collects plugin JAR files.
-3. `ServiceLoader` discovers classes that implement `app.plugin.MediaPlugin`.
+3. `ServiceLoader` discovers classes for both `app.plugin.MediaPlugin` and `app.plugin.legacy.LegacyMediaPlugin`.
 4. Each plugin registers one or more `ItemDescriptor` objects through `MediaCatalog.Builder`.
 5. The ready catalog is passed to the Swing UI and BSON serializer, so newly registered classes immediately appear in the interface and persistence layer.
 

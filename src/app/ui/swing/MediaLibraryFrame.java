@@ -7,6 +7,8 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Objects;
 import java.util.StringJoiner;
 
 import javax.swing.BorderFactory;
@@ -14,6 +16,9 @@ import javax.swing.JButton;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -27,6 +32,7 @@ import app.catalog.ItemDescriptor;
 import app.catalog.MediaCatalog;
 import app.catalog.PropertyDefinition;
 import app.domain.MediaItem;
+import app.plugin.MediaPlugin;
 import app.serialization.LibraryBsonSerializer;
 import app.storage.MediaLibrary;
 
@@ -37,6 +43,7 @@ public final class MediaLibraryFrame extends JFrame {
     private final MediaCatalog catalog;
     private final MediaLibrary library;
     private final LibraryBsonSerializer serializer;
+    private final List<MediaPlugin> plugins;
     private final ItemTableModel tableModel;
     private final JTable table;
     private final JTextArea detailsArea;
@@ -50,11 +57,18 @@ public final class MediaLibraryFrame extends JFrame {
      * @param catalog descriptor registry
      * @param library item storage
      * @param serializer BSON serializer
+     * @param plugins loaded plugins
      */
-    public MediaLibraryFrame(MediaCatalog catalog, MediaLibrary library, LibraryBsonSerializer serializer) {
+    public MediaLibraryFrame(
+            MediaCatalog catalog,
+            MediaLibrary library,
+            LibraryBsonSerializer serializer,
+            List<MediaPlugin> plugins
+    ) {
         this.catalog = catalog;
         this.library = library;
         this.serializer = serializer;
+        this.plugins = List.copyOf(Objects.requireNonNull(plugins));
         this.tableModel = new ItemTableModel(catalog, library);
         this.table = new JTable(tableModel);
         this.detailsArea = new JTextArea();
@@ -72,6 +86,7 @@ public final class MediaLibraryFrame extends JFrame {
         setMinimumSize(new Dimension(980, 620));
         setLocationRelativeTo(null);
         setLayout(new BorderLayout(12, 12));
+        setJMenuBar(createMenuBar());
         ((JPanel) getContentPane()).setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
         add(createToolbar(), BorderLayout.NORTH);
@@ -81,6 +96,39 @@ public final class MediaLibraryFrame extends JFrame {
         configureTable();
         configureDetailsArea();
         pack();
+    }
+
+    /**
+     * Creates the main menu bar with plugin settings.
+     *
+     * @return configured menu bar
+     */
+    private JMenuBar createMenuBar() {
+        JMenuBar menuBar = new JMenuBar();
+        JMenu settingsMenu = new JMenu("Settings");
+        JMenu pluginSettingsMenu = new JMenu("Plugin Settings");
+
+        boolean hasConfigurablePlugins = false;
+        for (MediaPlugin plugin : plugins) {
+            if (!plugin.supportsSettings()) {
+                continue;
+            }
+
+            JMenuItem pluginItem = new JMenuItem(plugin.pluginName());
+            pluginItem.addActionListener(event -> plugin.openSettingsDialog(this));
+            pluginSettingsMenu.add(pluginItem);
+            hasConfigurablePlugins = true;
+        }
+
+        if (!hasConfigurablePlugins) {
+            JMenuItem noSettingsItem = new JMenuItem("No configurable plugins loaded");
+            noSettingsItem.setEnabled(false);
+            pluginSettingsMenu.add(noSettingsItem);
+        }
+
+        settingsMenu.add(pluginSettingsMenu);
+        menuBar.add(settingsMenu);
+        return menuBar;
     }
 
     /**

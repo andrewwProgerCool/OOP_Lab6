@@ -3,12 +3,14 @@ package app.serialization;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
 import app.catalog.ItemDescriptor;
 import app.catalog.MediaCatalog;
 import app.domain.MediaItem;
+import app.plugin.MediaPlugin;
 import app.serialization.bson.BsonArray;
 import app.serialization.bson.BsonBinary;
 import app.serialization.bson.BsonDocument;
@@ -20,14 +22,18 @@ public final class LibraryBsonSerializer {
     private static final String SCHEMA_NAME = "media-library-bson-v1";
 
     private final MediaCatalog catalog;
+    private final List<MediaPlugin> plugins;
 
     /**
      * Creates the serializer that uses the provided catalog descriptors.
      *
      * @param catalog descriptor registry
      */
-    public LibraryBsonSerializer(MediaCatalog catalog) {
+    public LibraryBsonSerializer(MediaCatalog catalog, List<MediaPlugin> plugins) {
         this.catalog = Objects.requireNonNull(catalog);
+        this.plugins = Objects.requireNonNull(plugins).stream()
+                .sorted(Comparator.comparingInt(MediaPlugin::processingOrder))
+                .toList();
     }
 
     /**
@@ -46,6 +52,7 @@ public final class LibraryBsonSerializer {
         BsonDocument root = new BsonDocument();
         root.putString("schema", SCHEMA_NAME);
         root.putArray("items", array);
+        applyBeforeSavePlugins(root);
         BsonBinary.write(path, root);
     }
 
@@ -59,6 +66,7 @@ public final class LibraryBsonSerializer {
     public List<MediaItem> load(Path path) throws IOException {
         BsonDocument root = BsonBinary.read(path);
         validateSchema(root.getString("schema"));
+        applyAfterLoadPlugins(root);
 
         List<MediaItem> result = new ArrayList<>();
         for (BsonDocument document : root.getArray("items").documents()) {
@@ -77,6 +85,29 @@ public final class LibraryBsonSerializer {
     private void validateSchema(String schemaName) {
         if (!SCHEMA_NAME.equals(schemaName)) {
             throw new IllegalStateException("Unsupported BSON schema: " + schemaName);
+        }
+    }
+
+    /**
+     * Runs plugin transformations before writing BSON to disk.
+     *
+     * @param root mutable root BSON document
+     */
+    private void applyBeforeSavePlugins(BsonDocument root) {
+        for (MediaPlugin plugin : plugins) {
+            plugin.beforeSave(root);
+        }
+    }
+
+    /**
+     * Runs plugin transformations after reading BSON from disk.
+     * Plugins are executed in reverse order to invert save-time processing.
+     *
+     * @param root mutable root BSON document
+     */
+    private void applyAfterLoadPlugins(BsonDocument root) {
+        for (int index = plugins.size() - 1; index >= 0; index--) {
+            plugins.get(index).afterLoad(root);
         }
     }
 }

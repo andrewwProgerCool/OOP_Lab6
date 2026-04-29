@@ -13,6 +13,8 @@ import app.domain.EBook;
 import app.domain.Magazine;
 import app.domain.MediaItem;
 import app.domain.PrintedItem;
+import app.domain.ResearchPaper;
+import app.domain.VideoCourse;
 
 /**
  * Stores all available media item descriptors.
@@ -89,6 +91,8 @@ public final class MediaCatalog {
         builder.addDescriptor(createMagazineDescriptor());
         builder.addDescriptor(createEBookDescriptor());
         builder.addDescriptor(createAudioBookDescriptor());
+        builder.addDescriptor(createResearchPaperDescriptor());
+        builder.addDescriptor(createVideoCourseDescriptor());
     }
 
     /**
@@ -250,6 +254,50 @@ public final class MediaCatalog {
                                         AudioBook::getDurationMinutes, AudioBook::setDurationMinutes),
                                 PropertyDefinition.of("narrator", "Narrator", ValueCodecs.STRING,
                                         AudioBook::getNarrator, AudioBook::setNarrator)
+                        )
+                )
+        );
+    }
+
+    /**
+     * Creates the built-in descriptor of the {@link ResearchPaper} type.
+     *
+     * @return configured research-paper descriptor
+     */
+    private static ItemDescriptor createResearchPaperDescriptor() {
+        return new ItemDescriptor(
+                "researchPaper",
+                "Research Paper",
+                ResearchPaper::new,
+                mergeProperties(
+                        PRINTED_PROPERTIES,
+                        List.of(
+                                PropertyDefinition.of("conference", "Conference", ValueCodecs.STRING,
+                                        ResearchPaper::getConference, ResearchPaper::setConference),
+                                PropertyDefinition.of("peerReviewed", "Peer reviewed", ValueCodecs.BOOLEAN,
+                                        ResearchPaper::isPeerReviewed, ResearchPaper::setPeerReviewed)
+                        )
+                )
+        );
+    }
+
+    /**
+     * Creates the built-in descriptor of the {@link VideoCourse} type.
+     *
+     * @return configured video-course descriptor
+     */
+    private static ItemDescriptor createVideoCourseDescriptor() {
+        return new ItemDescriptor(
+                "videoCourse",
+                "Video Course",
+                VideoCourse::new,
+                mergeProperties(
+                        DIGITAL_PROPERTIES,
+                        List.of(
+                                PropertyDefinition.of("platform", "Platform", ValueCodecs.STRING,
+                                        VideoCourse::getPlatform, VideoCourse::setPlatform),
+                                PropertyDefinition.of("lessonCount", "Lesson count", ValueCodecs.INTEGER,
+                                        VideoCourse::getLessonCount, VideoCourse::setLessonCount)
                         )
                 )
         );
